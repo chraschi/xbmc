@@ -9,6 +9,12 @@
 #pragma once
 
 #include "cores/VideoPlayer/VideoRenderers/BaseRenderer.h"
+#include "platform/android/activity/JNIXBMCVideoView.h"
+#include "rendering/capture/CaptureTypes.h"
+
+#include <chrono>
+#include <functional>
+#include <memory>
 
 class CMediaCodecVideoBuffer;
 
@@ -30,6 +36,9 @@ public:
   void UnInit() override{};
   void Update() override{};
   void RenderUpdate(int index, int index2, bool clear, unsigned int flags, unsigned int alpha) override;
+  bool CaptureVideoFrameAsync(
+      const KODI::RENDERING::CAPTURE::CaptureSpec& spec,
+      std::function<void(KODI::RENDERING::CAPTURE::CaptureResult)> callback) override;
   bool SupportsMultiPassRendering() override { return false; }
 
   // Player functions
@@ -45,10 +54,18 @@ protected:
 private:
   void Reset();
   void ReleaseVideoBuffer(int idx, bool render);
+  void ServiceCapture();
 
   bool m_bConfigured = false;
   CRect m_surfDestRect;
   int m_lastIndex = -1;
+  std::shared_ptr<jni::CJNIXBMCVideoView> m_videoView;
+  std::function<void(KODI::RENDERING::CAPTURE::CaptureResult)> m_captureCallback;
+  unsigned int m_captureWidth{0};
+  unsigned int m_captureHeight{0};
+  bool m_captureInFlight{false};
+  std::chrono::steady_clock::time_point m_nextCaptureTime{};
+  std::chrono::steady_clock::time_point m_captureDeadline{};
 
   struct BUFFER
   {

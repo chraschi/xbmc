@@ -89,8 +89,11 @@ bool CCaptureService::LatchFrame()
         request->state = CaptureState::PENDING;
     }
     std::shared_ptr<CaptureRequest> latchedRequest;
-    if (!m_stack.empty())
+    if (!m_stack.empty() && m_stack.back()->state != CaptureState::ASYNC)
       latchedRequest = m_stack.back();
+    else if (!m_stack.empty() &&
+             m_stack.back()->spec.cadence == CaptureCadence::ONESHOT)
+      needsFrame = true;
 
     if (latchedRequest)
     {
@@ -98,9 +101,9 @@ bool CCaptureService::LatchFrame()
       latchedRequest->state = CaptureState::LATCHED;
     }
 
-    // the latched one-shot forces frames until it serves or FrameComplete fails
-    // it; a buried one-shot waits quietly and a lone CONTINUOUS never forces,
-    // so unchanged frames are still skipped during a steady continuous capture
+    // a one-shot forces frames until served, including while its async tap is
+    // completing; buried one-shots wait quietly and a lone CONTINUOUS never
+    // forces frames
     if (latchedRequest && latchedRequest->spec.cadence == CaptureCadence::ONESHOT)
       needsFrame = true;
   }
@@ -132,7 +135,7 @@ void CCaptureService::Complete(const std::shared_ptr<CaptureRequest>& request, C
 
   {
     std::unique_lock lock(m_lock);
-    if (request->state == CaptureState::LATCHED)
+    if (request->state == CaptureState::LATCHED || request->state == CaptureState::ASYNC)
     {
       request->result = result;
       request->deliveries++;
@@ -149,6 +152,10 @@ void CCaptureService::Complete(const std::shared_ptr<CaptureRequest>& request, C
           request->state = CaptureState::DONE;
           finished = true;
         }
+      }
+      else if (request->state == CaptureState::ASYNC)
+      {
+        request->state = CaptureState::PENDING;
       }
     }
     else
@@ -168,13 +175,24 @@ void CCaptureService::Complete(const std::shared_ptr<CaptureRequest>& request, C
     Dispatch(request, result);
 }
 
+void CCaptureService::Defer(const std::shared_ptr<CaptureRequest>& request)
+{
+  std::unique_lock lock(m_lock);
+  if (request->state == CaptureState::LATCHED)
+  {
+    request->state = CaptureState::ASYNC;
+    request->served = true;
+  }
+}
+
 void CCaptureService::Fail(const std::shared_ptr<CaptureRequest>& request)
 {
   bool failed = false;
 
   {
     std::unique_lock lock(m_lock);
-    if (request->state == CaptureState::LATCHED || request->state == CaptureState::PENDING)
+    if (request->state == CaptureState::LATCHED || request->state == CaptureState::PENDING ||
+        request->state == CaptureState::ASYNC)
     {
       request->state = CaptureState::FAILED;
       failed = true;
@@ -261,7 +279,8 @@ void CCaptureService::FailAll()
 
     for (auto& request : m_stack)
     {
-      if (request->state == CaptureState::LATCHED || request->state == CaptureState::PENDING)
+      if (request->state == CaptureState::LATCHED || request->state == CaptureState::PENDING ||
+          request->state == CaptureState::ASYNC)
         request->state = CaptureState::FAILED;
     }
     all.insert(all.end(), m_stack.begin(), m_stack.end());
