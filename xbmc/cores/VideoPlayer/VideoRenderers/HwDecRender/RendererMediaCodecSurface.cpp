@@ -233,8 +233,8 @@ void CRendererMediaCodecSurface::ServiceCapture()
   }
 
   m_captureInFlight = true;
-  m_nextCaptureTime = now + std::chrono::milliseconds(500);
-  m_captureDeadline = now + std::chrono::seconds(2);
+  m_nextCaptureTime = now + std::chrono::milliseconds(200);
+  m_captureDeadline = now + std::chrono::seconds(1);
 }
 
 void CRendererMediaCodecSurface::RenderUpdate(int index, int index2, bool clear, unsigned int flags, unsigned int alpha)
