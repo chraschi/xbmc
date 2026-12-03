@@ -138,6 +138,75 @@ CJNISurface CJNIXBMCVideoView::getSurface()
                                "getSurface", "()Landroid/view/Surface;");
 }
 
+CJNIXBMCVideoView::CaptureRequestStatus CJNIXBMCVideoView::requestCapture(int width, int height)
+{
+  return static_cast<CaptureRequestStatus>(
+      call_method<jint>(m_object, "requestCapture", "(II)I", width, height));
+}
+
+bool CJNIXBMCVideoView::takeCapturePixels(std::unique_ptr<uint8_t[]>& pixels,
+                                          size_t& size,
+                                          std::chrono::steady_clock::time_point& completedAt)
+{
+  JNIEnv* env = xbmc_jnienv();
+  jhlongArray completedAtArray(env->NewLongArray(1));
+  if (!completedAtArray || env->ExceptionCheck())
+  {
+    if (env->ExceptionCheck())
+    {
+      env->ExceptionDescribe();
+      env->ExceptionClear();
+    }
+    CLog::Log(LOGERROR, "XBMCVideoView failed to allocate capture completion timestamp");
+    return false;
+  }
+
+  jhbyteArray array =
+      call_method<jhbyteArray>(m_object, "takeCapturePixels", "([J)[B", completedAtArray.get());
+  if (env->ExceptionCheck())
+  {
+    env->ExceptionDescribe();
+    env->ExceptionClear();
+    CLog::Log(LOGERROR, "XBMCVideoView failed to retrieve captured pixels");
+    return false;
+  }
+  if (!array)
+    return false;
+
+  jlong completedAtNanos{};
+  env->GetLongArrayRegion(completedAtArray.get(), 0, 1, &completedAtNanos);
+  if (env->ExceptionCheck())
+  {
+    env->ExceptionDescribe();
+    env->ExceptionClear();
+    CLog::Log(LOGERROR, "XBMCVideoView failed to retrieve capture completion timestamp");
+    pixels.reset();
+    size = 0;
+    return true;
+  }
+
+  completedAt = std::chrono::steady_clock::time_point(
+      std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+          std::chrono::nanoseconds(completedAtNanos)));
+
+  const jsize arraySize = env->GetArrayLength(array.get());
+  size = static_cast<size_t>(arraySize);
+  if (arraySize > 0)
+  {
+    pixels = std::make_unique<uint8_t[]>(size);
+    env->GetByteArrayRegion(array.get(), 0, arraySize, reinterpret_cast<jbyte*>(pixels.get()));
+  }
+  if (env->ExceptionCheck())
+  {
+    env->ExceptionDescribe();
+    env->ExceptionClear();
+    CLog::Log(LOGERROR, "XBMCVideoView failed to read captured pixels");
+    pixels.reset();
+    size = 0;
+  }
+  return true;
+}
+
 const CRect& CJNIXBMCVideoView::getSurfaceRect()
 {
   return m_surfaceRect;
