@@ -46,7 +46,19 @@ public:
   bool waitForSurface(unsigned int millis);
   bool isActive() { return m_surfaceCreated.Signaled(); }
   CJNISurface getSurface();
+  /*!
+   * \brief Request an asynchronous capture of the video surface.
+   * \param width capture width in pixels
+   * \param height capture height in pixels
+   * \return true if the request was accepted
+   */
   bool requestCapture(int width, int height);
+  /*!
+   * \brief Retrieve the pixels from a completed surface capture.
+   * \param pixels receives the captured BGRA pixels, if non-empty
+   * \param size receives the number of captured bytes
+   * \return true if a capture result is ready; false otherwise
+   */
   bool takeCapturePixels(std::unique_ptr<uint8_t[]>& pixels, size_t& size);
   const CRect& getSurfaceRect();
   void setSurfaceRect(const CRect& rect);
