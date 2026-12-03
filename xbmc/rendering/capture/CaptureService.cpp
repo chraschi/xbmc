@@ -91,8 +91,7 @@ bool CCaptureService::LatchFrame()
     std::shared_ptr<CaptureRequest> latchedRequest;
     if (!m_stack.empty() && m_stack.back()->state != CaptureState::ASYNC)
       latchedRequest = m_stack.back();
-    else if (!m_stack.empty() &&
-             m_stack.back()->spec.cadence == CaptureCadence::ONESHOT)
+    else if (!m_stack.empty() && m_stack.back()->spec.cadence == CaptureCadence::ONESHOT)
       needsFrame = true;
 
     if (latchedRequest)
