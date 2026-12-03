@@ -146,17 +146,16 @@ bool CJNIXBMCVideoView::requestCapture(int width, int height)
 bool CJNIXBMCVideoView::takeCapturePixels(std::unique_ptr<uint8_t[]>& pixels, size_t& size)
 {
   JNIEnv* env = xbmc_jnienv();
-  jhobject array = call_method<jhobject>(m_object, "takeCapturePixels", "()[B");
+  jhbyteArray array = call_method<jhbyteArray>(m_object, "takeCapturePixels", "()[B");
   if (!array)
     return false;
 
-  const jsize arraySize = env->GetArrayLength(static_cast<jbyteArray>(array.get_raw()));
+  const jsize arraySize = env->GetArrayLength(array.get());
   size = static_cast<size_t>(arraySize);
   if (arraySize > 0)
   {
     pixels = std::make_unique<uint8_t[]>(size);
-    env->GetByteArrayRegion(static_cast<jbyteArray>(array.get_raw()), 0, arraySize,
-                            reinterpret_cast<jbyte*>(pixels.get()));
+    env->GetByteArrayRegion(array.get(), 0, arraySize, reinterpret_cast<jbyte*>(pixels.get()));
   }
   if (env->ExceptionCheck())
   {
