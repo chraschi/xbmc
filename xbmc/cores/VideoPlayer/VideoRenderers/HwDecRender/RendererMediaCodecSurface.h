@@ -9,8 +9,9 @@
 #pragma once
 
 #include "cores/VideoPlayer/VideoRenderers/BaseRenderer.h"
-#include "platform/android/activity/JNIXBMCVideoView.h"
 #include "rendering/capture/CaptureTypes.h"
+
+#include "platform/android/activity/JNIXBMCVideoView.h"
 
 #include <chrono>
 #include <functional>

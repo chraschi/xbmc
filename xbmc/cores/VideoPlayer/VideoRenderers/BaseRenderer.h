@@ -83,9 +83,8 @@ public:
     return false;
   }
   //! Start an asynchronous video capture; return true when the callback owns completion.
-  virtual bool CaptureVideoFrameAsync(
-      const KODI::RENDERING::CAPTURE::CaptureSpec&,
-      std::function<void(KODI::RENDERING::CAPTURE::CaptureResult)>)
+  virtual bool CaptureVideoFrameAsync(const KODI::RENDERING::CAPTURE::CaptureSpec&,
+                                      std::function<void(KODI::RENDERING::CAPTURE::CaptureResult)>)
   {
     return false;
   }

@@ -11,15 +11,15 @@
 #include "threads/Event.h"
 #include "utils/Geometry.h"
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
 #include <androidjni/Context.h>
 #include <androidjni/JNIBase.h>
 #include <androidjni/Rect.h>
 #include <androidjni/Surface.h>
 #include <androidjni/SurfaceHolder.h>
-
-#include <cstddef>
-#include <cstdint>
-#include <memory>
 
 namespace jni
 {

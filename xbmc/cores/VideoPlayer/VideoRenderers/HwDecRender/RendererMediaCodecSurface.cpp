@@ -47,8 +47,8 @@ bool CRendererMediaCodecSurface::CaptureVideoFrameAsync(
   m_captureWidth = spec.width ? spec.width : static_cast<unsigned int>(m_sourceWidth);
   m_captureHeight = spec.height ? spec.height : static_cast<unsigned int>(m_sourceHeight);
   if (m_captureWidth == 0 || m_captureHeight == 0 ||
-      m_captureWidth > static_cast<unsigned int>(std::numeric_limits<int>::max()) /
-                           m_captureHeight / 4)
+      m_captureWidth >
+          static_cast<unsigned int>(std::numeric_limits<int>::max()) / m_captureHeight / 4)
     return false;
 
   m_captureCallback = std::move(callback);
