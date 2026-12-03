@@ -13,6 +13,8 @@
 #include "DVDCodecs/Video/DVDVideoCodecAndroidMediaCodec.h"
 #include "ServiceBroker.h"
 #include "rendering/RenderSystem.h"
+#include "rendering/capture/CapturePixels.h"
+#include "rendering/capture/CaptureTypes.h"
 #include "settings/MediaSettings.h"
 #include "utils/TimeUtils.h"
 #include "utils/log.h"
@@ -22,6 +24,7 @@
 #include "platform/android/activity/XBMCApp.h"
 
 #include <chrono>
+#include <limits>
 #include <thread>
 
 CRendererMediaCodecSurface::CRendererMediaCodecSurface()
@@ -32,6 +35,24 @@ CRendererMediaCodecSurface::CRendererMediaCodecSurface()
 CRendererMediaCodecSurface::~CRendererMediaCodecSurface()
 {
   Reset();
+}
+
+bool CRendererMediaCodecSurface::CaptureVideoFrameAsync(
+    const KODI::RENDERING::CAPTURE::CaptureSpec& spec,
+    std::function<void(KODI::RENDERING::CAPTURE::CaptureResult)> callback)
+{
+  if (!m_videoView || m_captureCallback || !callback)
+    return false;
+
+  m_captureWidth = spec.width ? spec.width : static_cast<unsigned int>(m_sourceWidth);
+  m_captureHeight = spec.height ? spec.height : static_cast<unsigned int>(m_sourceHeight);
+  if (m_captureWidth == 0 || m_captureHeight == 0 ||
+      m_captureWidth > static_cast<unsigned int>(std::numeric_limits<int>::max()) /
+                           m_captureHeight / 4)
+    return false;
+
+  m_captureCallback = std::move(callback);
+  return true;
 }
 
 CBaseRenderer* CRendererMediaCodecSurface::Create(CVideoBuffer *buffer)
@@ -95,6 +116,11 @@ void CRendererMediaCodecSurface::AddVideoPicture(const VideoPicture &picture, in
   {
     buf.videoBuffer = picture.videoBuffer;
     buf.videoBuffer->Acquire();
+    if (!m_videoView)
+    {
+      if (auto* mediaCodecBuffer = dynamic_cast<CMediaCodecVideoBuffer*>(picture.videoBuffer))
+        m_videoView = mediaCodecBuffer->GetVideoView();
+    }
   }
 }
 
@@ -133,6 +159,13 @@ bool CRendererMediaCodecSurface::Supports(ERENDERFEATURE feature) const
 
 void CRendererMediaCodecSurface::Reset()
 {
+  if (m_captureCallback)
+  {
+    auto callback = std::move(m_captureCallback);
+    callback({});
+  }
+  m_captureInFlight = false;
+  m_videoView.reset();
   for (int i = 0 ; i < 4 ; ++i)
     ReleaseVideoBuffer(i, false);
   m_lastIndex = -1;
@@ -140,8 +173,73 @@ void CRendererMediaCodecSurface::Reset()
   CServiceBroker::GetWinSystem()->GetGfxContext().SetTransferPQ(false);
 }
 
+void CRendererMediaCodecSurface::ServiceCapture()
+{
+  using namespace KODI::RENDERING::CAPTURE;
+
+  if (!m_captureCallback)
+    return;
+
+  const auto now = std::chrono::steady_clock::now();
+  if (m_captureInFlight)
+  {
+    std::unique_ptr<uint8_t[]> pixels;
+    size_t pixelSize{0};
+    if (!m_videoView->takeCapturePixels(pixels, pixelSize))
+    {
+      if (now < m_captureDeadline)
+        return;
+
+      CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy timed out");
+      auto callback = std::move(m_captureCallback);
+      m_captureInFlight = false;
+      callback({});
+      return;
+    }
+
+    auto callback = std::move(m_captureCallback);
+    m_captureInFlight = false;
+    if (pixelSize != static_cast<size_t>(m_captureWidth) * m_captureHeight * 4)
+    {
+      CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy returned an invalid image");
+      callback({});
+      return;
+    }
+
+    CaptureResult result;
+    result.pixels = std::make_shared<CHeapCapturePixels>(std::move(pixels));
+    result.width = m_captureWidth;
+    result.height = m_captureHeight;
+    result.stride = static_cast<int>(m_captureWidth * 4);
+    result.format = AV_PIX_FMT_BGRA;
+    result.color.primaries = AVCOL_PRI_BT709;
+    result.color.transfer = AVCOL_TRC_IEC61966_2_1;
+    result.color.range = AVCOL_RANGE_JPEG;
+    result.content = CaptureContent::VIDEO;
+    callback(std::move(result));
+    return;
+  }
+
+  if (now < m_nextCaptureTime)
+    return;
+
+  if (!m_videoView->requestCapture(static_cast<int>(m_captureWidth),
+                                   static_cast<int>(m_captureHeight)))
+  {
+    CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy is unavailable");
+    auto callback = std::move(m_captureCallback);
+    callback({});
+    return;
+  }
+
+  m_captureInFlight = true;
+  m_nextCaptureTime = now + std::chrono::milliseconds(200);
+  m_captureDeadline = now + std::chrono::seconds(1);
+}
+
 void CRendererMediaCodecSurface::RenderUpdate(int index, int index2, bool clear, unsigned int flags, unsigned int alpha)
 {
+  ServiceCapture();
   m_bConfigured = true;
 
   // this hack is needed to get the 2D mode of a 3D movie going

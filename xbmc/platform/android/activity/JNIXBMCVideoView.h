@@ -17,6 +17,10 @@
 #include <androidjni/Surface.h>
 #include <androidjni/SurfaceHolder.h>
 
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+
 namespace jni
 {
 
@@ -42,6 +46,8 @@ public:
   bool waitForSurface(unsigned int millis);
   bool isActive() { return m_surfaceCreated.Signaled(); }
   CJNISurface getSurface();
+  bool requestCapture(int width, int height);
+  bool takeCapturePixels(std::unique_ptr<uint8_t[]>& pixels, size_t& size);
   const CRect& getSurfaceRect();
   void setSurfaceRect(const CRect& rect);
   void add();
