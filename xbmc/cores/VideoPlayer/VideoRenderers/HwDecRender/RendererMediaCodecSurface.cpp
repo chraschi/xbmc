@@ -58,7 +58,7 @@ bool CRendererMediaCodecSurface::CaptureVideoFrameAsync(
       width > static_cast<unsigned int>(std::numeric_limits<int>::max()) / height / 4)
     return false;
 
-  m_pendingCaptures.push_back({width, height, std::move(callback)});
+  m_pendingCaptures.Push(width, height, std::move(callback));
   return true;
 }
 
@@ -161,14 +161,11 @@ bool CRendererMediaCodecSurface::Supports(ERENDERFEATURE feature) const
 
 void CRendererMediaCodecSurface::Reset()
 {
-  auto pendingCaptures = std::move(m_pendingCaptures);
-  m_pendingCaptures.clear();
   m_captureInFlight = false;
   m_captureView.reset();
   m_videoView.reset();
   m_videoViewSourceState = VideoViewSourceState::Unknown;
-  for (auto& capture : pendingCaptures)
-    capture.callback({});
+  m_pendingCaptures.FailAll();
 
   for (int i = 0 ; i < 4 ; ++i)
     ReleaseVideoBuffer(i, false);
@@ -198,24 +195,22 @@ void CRendererMediaCodecSurface::ServiceCapture()
         return;
 
       CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy timed out");
-      auto callback = std::move(m_pendingCaptures.front().callback);
-      m_pendingCaptures.pop_front();
       m_captureInFlight = false;
       m_captureView.reset();
-      callback({});
+      m_pendingCaptures.FailFront();
       if (m_pendingCaptures.empty())
         return;
     }
     else
     {
-      auto capture = std::move(m_pendingCaptures.front());
-      m_pendingCaptures.pop_front();
+      const auto captureWidth = m_pendingCaptures.front().width;
+      const auto captureHeight = m_pendingCaptures.front().height;
       m_captureInFlight = false;
       m_captureView.reset();
-      if (pixelSize != static_cast<size_t>(capture.width) * capture.height * 4)
+      if (pixelSize != static_cast<size_t>(captureWidth) * captureHeight * 4)
       {
         CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy returned an invalid image");
-        capture.callback({});
+        m_pendingCaptures.FailFront();
         if (m_pendingCaptures.empty())
           return;
       }
@@ -223,15 +218,15 @@ void CRendererMediaCodecSurface::ServiceCapture()
       {
         CaptureResult result;
         result.pixels = std::make_shared<CHeapCapturePixels>(std::move(pixels));
-        result.width = capture.width;
-        result.height = capture.height;
-        result.stride = static_cast<int>(capture.width * 4);
+        result.width = captureWidth;
+        result.height = captureHeight;
+        result.stride = static_cast<int>(captureWidth * 4);
         result.format = AV_PIX_FMT_BGRA;
         result.color.primaries = AVCOL_PRI_BT709;
         result.color.transfer = AVCOL_TRC_IEC61966_2_1;
         result.color.range = AVCOL_RANGE_JPEG;
         result.content = CaptureContent::VIDEO;
-        capture.callback(std::move(result));
+        m_pendingCaptures.CompleteFront(std::move(result));
         if (m_pendingCaptures.empty())
           return;
       }
@@ -248,9 +243,7 @@ void CRendererMediaCodecSurface::ServiceCapture()
   if (!m_videoView)
   {
     CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy unavailable: no video view");
-    auto callback = std::move(m_pendingCaptures.front().callback);
-    m_pendingCaptures.pop_front();
-    callback({});
+    m_pendingCaptures.FailFront();
     return;
   }
 
@@ -279,14 +272,15 @@ void CRendererMediaCodecSurface::ServiceCapture()
       case jni::CJNIXBMCVideoView::CaptureRequestStatus::TooLarge:
         reason = "capture exceeds working-set limit";
         break;
+      case jni::CJNIXBMCVideoView::CaptureRequestStatus::AllocationFailed:
+        reason = "capture allocation failed";
+        break;
       case jni::CJNIXBMCVideoView::CaptureRequestStatus::Accepted:
         break;
     }
     CLog::LogF(LOGWARNING, "MediaCodec Surface PixelCopy request rejected: {} ({}x{})", reason,
                capture.width, capture.height);
-    auto callback = std::move(m_pendingCaptures.front().callback);
-    m_pendingCaptures.pop_front();
-    callback({});
+    m_pendingCaptures.FailFront();
     return;
   }
 

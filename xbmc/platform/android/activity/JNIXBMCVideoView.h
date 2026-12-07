@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 
 #include <androidjni/Context.h>
 #include <androidjni/JNIBase.h>
@@ -22,8 +23,12 @@
 #include <androidjni/Surface.h>
 #include <androidjni/SurfaceHolder.h>
 
+class CJNIPixelCopyOnPixelCopyFinishedListener;
+
 namespace jni
 {
+
+struct CJNIXBMCVideoViewCaptureState;
 
 class CJNIXBMCVideoView : virtual public CJNIBase, public CJNISurfaceHolderCallback, public CJNIInterfaceImplem<CJNIXBMCVideoView>
 {
@@ -37,6 +42,7 @@ public:
     InvalidSurface = 4,
     AlreadyPending = 5,
     TooLarge = 6,
+    AllocationFailed = 7,
   };
 
   CJNIXBMCVideoView(const jni::jhobject &object);
@@ -54,6 +60,7 @@ public:
   static void _surfaceChanged(JNIEnv* env, jobject thiz, jobject holder, jint format, jint width, jint height);
   static void _surfaceCreated(JNIEnv* env, jobject thiz, jobject holder);
   static void _surfaceDestroyed(JNIEnv* env, jobject thiz, jobject holder);
+  static void _requestCapture(JNIEnv* env, jobject thiz, jint width, jint height, jlong generation);
 
   bool waitForSurface(unsigned int millis);
   bool isActive() { return m_surfaceCreated.Signaled(); }
@@ -88,6 +95,12 @@ protected:
 
 private:
   CJNIXBMCVideoView() = default;
+  void startCapture(int width, int height, uint32_t generation);
+
+  std::mutex m_captureMutex;
+  uint32_t m_nextCaptureGeneration{0};
+  std::shared_ptr<CJNIXBMCVideoViewCaptureState> m_captureState;
+  std::shared_ptr<::CJNIPixelCopyOnPixelCopyFinishedListener> m_captureListener;
 };
 
 } // namespace jni

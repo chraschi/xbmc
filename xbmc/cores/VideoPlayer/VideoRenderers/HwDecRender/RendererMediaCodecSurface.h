@@ -8,13 +8,13 @@
 
 #pragma once
 
+#include "MediaCodecSurfaceCaptureQueue.h"
 #include "cores/VideoPlayer/VideoRenderers/BaseRenderer.h"
 #include "rendering/capture/CaptureTypes.h"
 
 #include "platform/android/activity/JNIXBMCVideoView.h"
 
 #include <chrono>
-#include <deque>
 #include <functional>
 #include <memory>
 
@@ -58,13 +58,6 @@ private:
   void ReleaseVideoBuffer(int idx, bool render);
   void ServiceCapture();
 
-  struct PendingCapture
-  {
-    unsigned int width;
-    unsigned int height;
-    std::function<void(KODI::RENDERING::CAPTURE::CaptureResult)> callback;
-  };
-
   enum class VideoViewSourceState
   {
     Unknown,
@@ -80,7 +73,7 @@ private:
   std::shared_ptr<jni::CJNIXBMCVideoView> m_videoView;
   std::shared_ptr<jni::CJNIXBMCVideoView> m_captureView;
   VideoViewSourceState m_videoViewSourceState{VideoViewSourceState::Unknown};
-  std::deque<PendingCapture> m_pendingCaptures;
+  CMediaCodecSurfaceCaptureQueue m_pendingCaptures;
   bool m_captureInFlight{false};
   std::chrono::steady_clock::time_point m_nextCaptureTime{};
   std::chrono::steady_clock::time_point m_captureDeadline{};
